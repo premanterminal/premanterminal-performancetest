@@ -1,0 +1,7 @@
+result/
+data/
+__pycache__/
+*.pyc
+.venv/
+.ptperf/
+*.egg-info/

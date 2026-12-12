@@ -1,0 +1,17 @@
+# =============================================================================
+#  POST endpoints + the fields the seeder must generate.
+#  Format:  <endpoint> | field:type, field:type, ...
+#
+#  Field types:
+#    string          short random word          text          sentence(s)
+#    int(min-max)    integer, e.g. int(18-60)   float(min-max) decimal, e.g. float(1-99)
+#    bool            true/false                 email         unique email address
+#    phone           phone number               uuid          random UUID v4
+#    date            YYYY-MM-DD                 datetime      ISO 8601 UTC
+#    url             https URL                  name          full person name
+#    address         street address             password      12 char password
+#    enum(a|b|c)     one of the listed values   list          array of words
+# =============================================================================
+/api/users  | name:name, email:email, age:int(18-60), active:bool, role:enum(admin|user|guest)
+/api/orders | user_id:int(1-1000), items:list, note:text, total:float(5-500), created:datetime
+/api/contact | name:name, email:email, phone:phone, message:text

@@ -1,0 +1,3 @@
+-r requirements.txt
+playwright>=1.40   # HTML/terminal screenshots   (then: playwright install chromium)
+pymupdf>=1.23      # PDF page screenshots

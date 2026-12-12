@@ -1,0 +1,6 @@
+# All packages are OPTIONAL: the tool runs on the standard library alone.
+requests>=2.28        # faster crawler HTTP client with better redirect handling
+beautifulsoup4>=4.11  # more tolerant HTML parsing in the crawler
+faker>=20.0           # realistic dummy data for the seeder
+reportlab>=4.0        # PDF report (without it only the HTML report is built)
+matplotlib>=3.6       # charts inside the PDF report

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "premanterminal-performancetest"
+version = "1.0.0"
+description = "Cross-platform k6 orchestrator: crawl or endpoint lists, seeder, baseline/spike/soak/stress tests, HTML + PDF report"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+keywords = ["k6", "load-testing", "performance", "crawler", "cli"]
+
+[project.optional-dependencies]
+full = ["requests>=2.28", "beautifulsoup4>=4.11", "faker>=20.0", "reportlab>=4.0", "matplotlib>=3.6"]
+
+[project.scripts]
+# creates the `premanterminal-performancetest` command (works on Windows, macOS, Linux)
+premanterminal-performancetest = "premanterminal_performancetest:main"
+
+[tool.setuptools]
+packages = ["premanterminal_performancetest"]

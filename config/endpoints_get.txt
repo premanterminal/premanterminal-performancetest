@@ -1,0 +1,14 @@
+# =============================================================================
+#  GET endpoints. One per line. Blank lines and lines starting with # are ignored.
+#  Full URLs or relative paths (joined with --target).
+#
+#  Optional options after a pipe, separated by semicolons:
+#     header:Name=Value      extra request header for this endpoint
+#     query:key=value        extra query parameter
+# =============================================================================
+/
+/api/products?limit=20
+/api/products/1
+/api/users | header:X-Client=ptperf
+/search | query:q=laptop; query:page=1
+# https://api.example.com/v1/health
