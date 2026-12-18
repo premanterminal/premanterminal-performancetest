@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="id" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PremanTerminal PerformanceTest</title>
+<meta name="color-scheme" content="light dark">
+<!--
+Kontrak API lokal (server Python di 127.0.0.1). Tanpa server, halaman ini jalan dalam mode demo.
+GET  /api/env      -> {k6:"1.4.0"|null, python:"3.12.3", os:"Linux", packages:{requests:true,reportlab:false,...}}
+GET  /api/runs     -> [{id,label}]            GET /api/runs/:id -> {points,results,endpoints,findings}
+POST /api/run      {args:[...]} -> {id}       POST /api/stop
+GET  /api/stream   (SSE, JSON per pesan):
+  {type:"log",line,level:"i|o|w|f|t"}
+  {type:"metric",test,vus,rps,p95,err}
+  {type:"test",result:{test,pass,reqs,rps,err,avg,p95,p99,vus}}
+  {type:"done",endpoints:[{name,reqs,p95}],findings:[...]}
+POST /api/report   {run,formats:["html"|"pdf"]} -> {url}
+-->
+<style>
+:root{--bg:#edf0f3;--sf:#fbfcfd;--ln:#cdd3d9;--tx:#1a2026;--mu:#5d6872;--ac:#0b6a8a;--ok:#1d7a3a;--wn:#946200;--er:#b3322c;--lg:#182026;color-scheme:light}
+:root[data-eff=dark]{--bg:#12171c;--sf:#192027;--ln:#2b343c;--tx:#d8dfe5;--mu:#8a96a0;--ac:#52c1dc;--ok:#62c07e;--wn:#dba73e;--er:#f0716a;--lg:#0d1115;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+.m,pre,#log,td.n,.st b,input,select{font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:16px;padding:9px 20px;border-bottom:1px solid var(--ln);background:var(--sf);flex-wrap:wrap}
+h1{font-size:14px;margin:0;flex:1;font-weight:600}h1 span{color:var(--mu);font-weight:400}
+.pill{font-size:12px;padding:2px 8px;border:1px solid currentColor;border-radius:2px}
+main{display:grid;grid-template-columns:310px minmax(0,1fr)}
+aside{border-right:1px solid var(--ln);padding:6px 20px 24px;background:var(--sf);min-height:calc(100vh - 46px)}
+.p{padding:6px 24px 28px;min-width:0}
+h2{font-size:13px;font-weight:600;margin:20px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:8px}
+h2 .sp{flex:1}
+label{display:block;font-size:12px;color:var(--mu);margin:10px 0 3px}
+input[type=text],input[type=number],select{width:100%;padding:6px 8px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font-size:13px;border-radius:2px}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.seg{display:flex;border:1px solid var(--ln);border-radius:2px;overflow:hidden}
+.seg label{position:relative;flex:1;margin:0}
+.seg input{position:absolute;opacity:0}
+.seg span,.seg button{display:block;width:100%;padding:5px 0;text-align:center;font:12px ui-monospace,Consolas,monospace;cursor:pointer;color:var(--tx);background:none;border:0}
+.seg input:checked+span,.seg button[aria-pressed=true]{background:var(--ac);color:var(--sf)}
+.seg input:focus-visible+span{outline:2px solid var(--ac);outline-offset:-2px}
+.seg input:disabled+span{opacity:.4;cursor:default}
+.ck{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--tx);margin:5px 0}
+.ck i{margin-left:auto;font:11px ui-monospace,Consolas,monospace;color:var(--mu);font-style:normal}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+pre{margin:10px 0 0;padding:8px;font-size:11px;background:var(--bg);border:1px solid var(--ln);white-space:pre-wrap;word-break:break-all;color:var(--mu)}
+.btn{padding:7px 14px;border:1px solid var(--ln);background:var(--sf);color:var(--tx);font:13px system-ui,sans-serif;border-radius:2px;cursor:pointer}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--sf);font-weight:600}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.sm{padding:3px 9px;font-size:12px;font-weight:400}
+.row{display:flex;gap:8px;margin-top:12px}.row .btn{flex:1}
+.env{width:100%;font-size:12px;border-collapse:collapse}.env td{padding:3px 0;border:0}.env td+td{text-align:right}
+.st{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--ln);background:var(--sf);margin-top:14px}
+.st div{padding:9px 12px;border-right:1px solid var(--ln)}.st div:last-child{border:0}
+.st b{display:block;font-size:22px;font-weight:500}.st span{font-size:12px;color:var(--mu)}
+#log{background:var(--lg);color:#c6d0d7;font-size:12px;line-height:1.55;height:190px;overflow:auto;padding:8px 10px;border:1px solid var(--ln)}
+#log .i{color:#5cc8dc}#log .o{color:#6fcf8a}#log .w{color:#e0b050}#log .f{color:#ef7b73}#log .t{color:#7b8791}
+.cg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cp{border:1px solid var(--ln);background:var(--sf);padding:8px 10px 4px}.cp small{color:var(--mu);font-size:12px}
+svg{width:100%;height:auto;display:block}
+.gl{stroke:var(--ln);stroke-width:1}.ax{fill:var(--mu);font:9px ui-monospace,Consolas,monospace}
+.ln{fill:none;stroke:var(--ac);stroke-width:1.6;stroke-linejoin:round}.th{stroke:var(--er);stroke-dasharray:4 3;stroke-width:1}
+.tw{overflow-x:auto;border:1px solid var(--ln);background:var(--sf)}
+table.d{width:100%;border-collapse:collapse;font-size:13px}
+.d th{text-align:left;font-weight:600;font-size:12px;color:var(--mu);padding:6px 10px;border-bottom:1px solid var(--ln);white-space:nowrap}
+.d td{padding:6px 10px;border-bottom:1px solid var(--ln)}.d tr:last-child td{border:0}
+.n{text-align:right!important}
+.b{font:600 11px ui-monospace,Consolas,monospace;padding:1px 6px;border:1px solid currentColor;border-radius:2px}
+.ok{color:var(--ok)}.er{color:var(--er)}.mu{color:var(--mu)}
+.bar{display:inline-block;height:6px;background:var(--ac);vertical-align:middle;margin-left:8px}
+ul.f{margin:0;padding-left:18px}ul.f li{margin:3px 0}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--tx);color:var(--bg);padding:8px 12px;font-size:13px;border-radius:2px;display:none;max-width:320px}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{border:0;border-bottom:1px solid var(--ln);min-height:0}.cg{grid-template-columns:1fr}.st{grid-template-columns:1fr 1fr}.st div:nth-child(2){border-right:0}.st div:nth-child(-n+2){border-bottom:1px solid var(--ln)}}
+</style>
+</head>
+<body>
+<header>
+<h1>premanterminal-performancetest <span>dashboard lokal</span></h1>
+<span id="conn" class="pill mu">memeriksa backend</span>
+<div class="seg" id="theme" role="group" aria-label="Tema" style="width:190px">
+<button data-v="auto" aria-pressed="true">Sistem</button><button data-v="light" aria-pressed="false">Terang</button><button data-v="dark" aria-pressed="false">Gelap</button>
+</div>
+</header>
+<main>
+<aside>
+<h2>Jalankan tes</h2>
+<div class="seg" role="radiogroup" aria-label="Mode">
+<label><input type="radio" name="mode" value="crawl" checked><span>crawl</span></label>
+<label><input type="radio" name="mode" value="get"><span>get</span></label>
+<label><input type="radio" name="mode" value="post"><span>post</span></label>
+</div>
+<label for="target">Target URL</label>
+<input id="target" type="text" placeholder="https://example.com" autocomplete="off" spellcheck="false">
+<label>Tes yang dijalankan</label>
+<div class="ck"><input type="checkbox" class="tst" value="baseline" id="t1" checked><label for="t1" style="margin:0;color:inherit;font-size:13px">baseline</label><i>01:20</i></div>
+<div class="ck"><input type="checkbox" class="tst" value="spike" id="t2" checked><label for="t2" style="margin:0;color:inherit;font-size:13px">spike</label><i>02:50</i></div>
+<div class="ck"><input type="checkbox" class="tst" value="stress" id="t3"><label for="t3" style="margin:0;color:inherit;font-size:13px">stress</label><i>08:00</i></div>
+<div class="ck"><input type="checkbox" class="tst" value="soak" id="t4"><label for="t4" style="margin:0;color:inherit;font-size:13px">soak</label><i>34:00</i></div>
+<div class="two">
+<div><label for="seed">Seed</label><input id="seed" type="number" placeholder="acak"></div>
+<div><label for="records">Record per POST</label><input id="records" type="number" placeholder="1000" disabled></div>
+</div>
+<label>Opsi</label>
+<div class="ck"><input type="checkbox" id="dry"><label for="dry" style="margin:0;color:inherit;font-size:13px">Dry run, tanpa menjalankan k6</label></div>
+<div class="ck"><input type="checkbox" id="nopdf"><label for="nopdf" style="margin:0;color:inherit;font-size:13px">Lewati laporan PDF</label></div>
+<div class="ck"><input type="checkbox" id="nohtml"><label for="nohtml" style="margin:0;color:inherit;font-size:13px">Lewati laporan HTML</label></div>
+<div class="ck"><input type="checkbox" id="verb"><label for="verb" style="margin:0;color:inherit;font-size:13px">Tampilkan output k6 lengkap</label></div>
+<div class="ck" style="margin-top:12px;align-items:flex-start"><input type="checkbox" id="auth" style="margin-top:3px"><label for="auth" style="margin:0;color:inherit;font-size:13px">Saya pemilik target ini atau punya izin tertulis untuk mengujinya.</label></div>
+<pre id="cmd" aria-label="Perintah CLI yang setara"></pre>
+<div class="row"><button class="btn pri" id="go" disabled>Jalankan</button><button class="btn" id="stop" disabled>Hentikan</button></div>
+<h2>Lingkungan</h2>
+<table class="env" id="env"></table>
+<div id="hw" hidden><h2>Riwayat run</h2><select id="hist" aria-label="Riwayat run"></select></div>
+</aside>
+<div class="p">
+<div class="st" aria-live="polite">
+<div><b id="sv">0</b><span>VUs aktif</span></div>
+<div><b id="sr">0</b><span>request per detik</span></div>
+<div><b id="sp">0</b><span>p95 (ms)</span></div>
+<div><b id="se">0.0</b><span>error rate (%)</span></div>
+</div>
+<h2>Log</h2>
+<div id="log" role="log"></div>
+<h2>Grafik <small class="mu" style="font-weight:400">garis merah putus-putus: threshold</small></h2>
+<div class="cg">
+<div class="cp"><small>Latensi p95 (ms)</small><div id="c1"></div></div>
+<div class="cp"><small>Request per detik</small><div id="c2"></div></div>
+<div class="cp"><small>VUs</small><div id="c3"></div></div>
+<div class="cp"><small>Error rate (%)</small><div id="c4"></div></div>
+</div>
+<h2>Hasil per tes<span class="sp"></span><button class="btn sm" id="rh" disabled>Buat laporan HTML</button><button class="btn sm" id="rp" disabled>Buat laporan PDF</button></h2>
+<div class="tw"><table class="d"><thead><tr><th>Tes</th><th>Status</th><th class="n">Request</th><th class="n">req/s</th><th class="n">Error %</th><th class="n">Rata-rata</th><th class="n">p95</th><th class="n">p99</th><th class="n">VUs maks</th></tr></thead><tbody id="rt"></tbody></table></div>
+<h2>Endpoint paling lambat</h2>
+<div class="tw"><table class="d"><thead><tr><th>Endpoint</th><th class="n">Request</th><th class="n">p95 (ms)</th></tr></thead><tbody id="et"></tbody></table></div>
+<h2>Temuan</h2>
+<ul class="f" id="fd"><li class="mu">Temuan muncul setelah run selesai.</li></ul>
+</div>
+</main>
+<div id="toast" role="status"></div>
+<script>
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=v=>v==null?'—':v>=100?Math.round(v):v>=10?v.toFixed(0):v.toFixed(1);
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const THR={p95:800,err:1};
+let live=false,pts=[],res=[],eps=[],finds=[],running=false,es=null,tm=null,runId=null,pref='auto';
+
+/* tema */
+const mq=matchMedia('(prefers-color-scheme: dark)');
+function theme(p){pref=p;document.documentElement.dataset.eff=p==='auto'?(mq.matches?'dark':'light'):p;
+ $$('#theme button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===p));store.set('pt-theme',p)}
+$$('#theme button').forEach(b=>b.onclick=()=>theme(b.dataset.v));
+mq.addEventListener('change',()=>pref==='auto'&&theme('auto'));
+theme(store.get('pt-theme')||'auto');
+
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)}
+const TAG={i:'RUN ',o:' OK ',w:'WARN',f:'FAIL',t:'SKIP'};
+function log(l,c='i'){const e=$('#log'),s=document.createElement('div');s.className=c;
+ s.textContent=`[${new Date().toTimeString().slice(0,8)}] [${TAG[c]||'RUN '}] ${l}`;e.append(s);
+ while(e.childElementCount>500)e.firstChild.remove();e.scrollTop=e.scrollHeight}
+
+/* form */
+const mode=()=>$('input[name=mode]:checked').value;
+function args(){const m=mode(),t=$$('.tst:checked').map(x=>x.value),a=['--mode',m,'--target',$('#target').value.trim()];
+ if(t.length&&t.length<4)a.push('--tests',t.join(','));
+ if($('#seed').value)a.push('--seed',$('#seed').value);
+ if(m==='post'&&$('#records').value)a.push('--records',$('#records').value);
+ [['dry','--dry-run'],['nopdf','--no-pdf'],['nohtml','--no-html'],['verb','--verbose']].forEach(([i,f])=>$('#'+i).checked&&a.push(f));
+ if($('#auth').checked)a.push('--yes');a.push('--no-color');return a}
+const valid=()=>/^https?:\/\/.+/i.test($('#target').value.trim())&&$$('.tst:checked').length>0&&$('#auth').checked;
+function ui(){$('#cmd').textContent='premanterminal-performancetest '+args().join(' ');
+ $('#records').disabled=mode()!=='post';
+ $('#go').disabled=running||!valid();$('#stop').disabled=!running;
+ const ok=res.length>0&&!running;$('#rh').disabled=$('#rp').disabled=!ok}
+$$('aside input').forEach(i=>i.addEventListener('input',ui));ui();
+
+/* lingkungan */
+function envRows(rows){$('#env').innerHTML=rows.map(([k,v,c])=>`<tr><td class="mu">${esc(k)}</td><td class="m ${c||''}">${esc(v)}</td></tr>`).join('')}
+async function init(){
+ try{const r=await fetch('/api/env');if(!r.ok)throw 0;const e=await r.json();live=true;if(e.thresholds){THR.p95=e.thresholds.p95;THR.err=e.thresholds.err}
+  envRows([['k6',e.k6||'tidak ditemukan',e.k6?'':'er'],['Python',e.python],['OS',e.os],...Object.entries(e.packages||{}).map(([k,v])=>[k,v?'terpasang':'tidak ada',v?'':'mu'])]);
+  $('#conn').textContent='terhubung ke backend lokal';$('#conn').className='pill ok';
+  if(!e.k6)log('k6 tidak ditemukan. Pasang k6 atau atur PTPERF_K6_BIN.','f');
+  const h=await (await fetch('/api/runs')).json();
+  if(h.length){$('#hw').hidden=false;$('#hist').innerHTML='<option value="">Pilih run sebelumnya</option>'+h.map(x=>`<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}
+ }catch(_){live=false;envRows([['Backend','tidak terdeteksi','er'],['Mode','demo (data simulasi)','mu']]);
+  $('#conn').textContent='mode demo, data simulasi';$('#conn').className='pill wn';
+  log('Backend /api tidak ditemukan. Halaman berjalan dalam mode demo; k6 tidak dijalankan.','w')}}
+$('#hist').onchange=async e=>{if(!e.target.value)return;try{const d=await (await fetch('/api/runs/'+encodeURIComponent(e.target.value))).json();
+ reset();pts=d.points||[];res=d.results||[];eps=d.endpoints||[];finds=d.findings||[];runId=e.target.value;charts();results();extra();ui()}catch(_){toast('Run tidak bisa dimuat.')}};
+
+/* tampilan hasil */
+function stats(p){$('#sv').textContent=p.vus;$('#sr').textContent=fmt(p.rps);$('#sp').textContent=fmt(p.p95);$('#se').textContent=p.err.toFixed(1);
+ $('#sp').className=p.p95>THR.p95?'er':'';$('#se').className=p.err>THR.err?'er':''}
+function svg(k,th){const W=420,H=150,L=38,R=8,T=10,B=18,d=pts;
+ if(d.length<2)return`<svg viewBox="0 0 ${W} ${H}"><text class="ax" x="${W/2}" y="${H/2}" text-anchor="middle">belum ada data</text></svg>`;
+ const mx=Math.max(...d.map(p=>p[k]),th||0,1)*1.1,X=i=>L+i*(W-L-R)/(d.length-1),Y=v=>T+(1-v/mx)*(H-T-B);let g='';
+ for(let i=0;i<=3;i++){const y=Y(mx*i/3);g+=`<line class="gl" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text class="ax" x="${L-4}" y="${y+3}" text-anchor="end">${fmt(mx*i/3)}</text>`}
+ let pv='';d.forEach((p,i)=>{if(p.test!==pv){pv=p.test;g+=`<line class="gl" x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}"/><text class="ax" x="${X(i)+3}" y="${H-5}">${esc(p.test)}</text>`}});
+ if(th)g+=`<line class="th" x1="${L}" x2="${W-R}" y1="${Y(th)}" y2="${Y(th)}"/>`;
+ g+=`<polyline class="ln" points="${d.map((p,i)=>X(i).toFixed(1)+','+Y(p[k]).toFixed(1)).join(' ')}"/>`;
+ return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${k}">${g}</svg>`}
+function charts(){[['c1','p95',THR.p95],['c2','rps',0],['c3','vus',0],['c4','err',THR.err]].forEach(([i,k,t])=>$('#'+i).innerHTML=svg(k,t))}
+function results(){$('#rt').innerHTML=res.length?res.map(r=>`<tr><td>${esc(r.test)}</td><td><span class="b ${r.pass?'ok':'er'}">${r.pass?'PASS':'FAIL'}</span></td><td class="n">${Number(r.reqs).toLocaleString('id-ID')}</td><td class="n">${fmt(r.rps)}</td><td class="n ${r.err>THR.err?'er':''}">${r.err.toFixed(2)}</td><td class="n">${fmt(r.avg)}</td><td class="n ${r.p95>THR.p95?'er':''}">${fmt(r.p95)}</td><td class="n">${fmt(r.p99)}</td><td class="n">${r.vus}</td></tr>`).join(''):'<tr><td colspan="9" class="mu">Belum ada hasil. Isi target, centang izin, lalu jalankan tes.</td></tr>'}
+function extra(){const mx=Math.max(...eps.map(e=>e.p95),1);
+ $('#et').innerHTML=eps.length?[...eps].sort((a,b)=>b.p95-a.p95).map(e=>`<tr><td class="m">${esc(e.name)}</td><td class="n">${Number(e.reqs).toLocaleString('id-ID')}</td><td class="n">${fmt(e.p95)}<span class="bar" style="width:${Math.round(e.p95/mx*80)}px"></span></td></tr>`).join(''):'<tr><td colspan="3" class="mu">Belum ada data endpoint.</td></tr>';
+ $('#fd').innerHTML=finds.length?finds.map(f=>`<li>${esc(f)}</li>`).join(''):'<li class="mu">Temuan muncul setelah run selesai.</li>'}
+function reset(){pts=[];res=[];eps=[];finds=[];$('#log').innerHTML='';stats({vus:0,rps:0,p95:0,err:0});charts();results();extra()}
+
+/* run */
+function onEvent(e){
+ if(e.type==='log')log(e.line,e.level);
+ else if(e.type==='metric'){pts.push(e);stats(e);charts()}
+ else if(e.type==='test'){res.push(e.result);results()}
+ else if(e.type==='done'){if(e.run)runId=e.run;eps=e.endpoints||[];finds=e.findings||[];end()}}
+function end(){running=false;if(es){es.close();es=null}clearInterval(tm);extra();ui()}
+async function run(){if(running||!valid())return;reset();running=true;ui();
+ const a=args();log('$ premanterminal-performancetest '+a.join(' '),'t');
+ if(live){try{const r=await fetch('/api/run',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({args:a})});
+   const j=await r.json();if(!r.ok)throw new Error(j.error||('HTTP '+r.status));runId=j.id;
+   es=new EventSource('/api/stream');es.onmessage=m=>onEvent(JSON.parse(m.data));
+   es.onerror=()=>log('Stream terputus, mencoba menyambung lagi.','w')}
+  catch(e){log('Gagal memulai: '+e.message,'f');end()}}
+ else demo($$('.tst:checked').map(x=>x.value),$('#dry').checked)}
+async function stop(){if(live){try{await fetch('/api/stop',{method:'POST'});log('Permintaan berhenti dikirim. Hasil parsial tetap disimpan.','w')}catch(e){toast('Gagal menghentikan.')}}
+ else{log('Dihentikan. Hasil parsial dipertahankan.','w');finishDemo()}}
+$('#go').onclick=run;$('#stop').onclick=stop;
+async function report(f){if(!live)return toast('Mode demo: tidak ada file laporan yang dibuat.');
+ try{const r=await fetch('/api/report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({run:runId,formats:[f]})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);log('Laporan '+f.toUpperCase()+' dibuat: '+j.url,'o');window.open(j.url,'_blank')}
+ catch(e){toast('Laporan gagal: '+e.message)}}
+$('#rh').onclick=()=>report('html');$('#rp').onclick=()=>report('pdf');
+
+/* demo: simulasi di browser agar tampilan bisa dicoba tanpa backend */
+function demo(tests,dry){
+ if(dry){log('Dry run: data dan skrip k6 dibuat, k6 tidak dijalankan.','o');return end()}
+ const P={baseline:[2,5,5,5,5,5,5,5,3,0],spike:[10,10,10,200,200,200,200,10,10,0],stress:[50,50,100,100,200,200,400,400,400,0],soak:[10,30,50,50,50,50,50,50,50,0]};
+ const q=[];tests.forEach(t=>P[t].forEach((v,i)=>q.push({t,v,i})));let k=0,cur=null,acc=[];
+ tm=setInterval(()=>{const s=q[k];if(!s)return finishDemo();
+  if(cur===null){cur=s.t;acc=[];log(`k6 ${cur} dimulai`)}
+  const v=s.v,ov=Math.max(0,v-150),p={test:cur,vus:v,
+   p95:90+v*.9+.9*Math.pow(ov,1.5)+(cur==='soak'?s.i*8:0)+Math.random()*25,
+   err:(v>300?(v-300)/45:0)+Math.random()*.08,rps:v*(1.2-v/900)+Math.random()*4};
+  acc.push(p);pts.push(p);stats(p);charts();
+  const n=q[k+1];if(!n||n.t!==cur){endTest(cur,acc);cur=null}k++},550)}
+function endTest(t,a){const m=f=>a.reduce((s,x)=>s+f(x),0)/a.length,p95=Math.max(...a.map(x=>x.p95)),er=m(x=>x.err);
+ const r={test:t,pass:p95<=THR.p95&&Math.max(...a.map(x=>x.err))<=THR.err,reqs:Math.round(a.reduce((s,x)=>s+x.rps*6,0)),rps:m(x=>x.rps),err:er,avg:p95*.55,p95,p99:p95*1.35,vus:Math.max(...a.map(x=>x.vus))};
+ res.push(r);results();log(`${t}: p95 ${fmt(r.p95)} ms, error ${r.err.toFixed(2)}%`,r.pass?'o':'f')}
+function finishDemo(){clearInterval(tm);const w=Math.max(...pts.map(p=>p.p95),100);
+ eps=[['/',.45],['/api/products?limit=20',.7],['/search',.9],['POST /api/users',.8],['POST /api/orders',1]].map(([n,f])=>({name:n,reqs:Math.round(pts.length*55*(1.3-f/2)),p95:w*f}));
+ finds=[];res.filter(r=>!r.pass).forEach(r=>{const a=pts.filter(p=>p.test===r.test),x=a.find(p=>p.p95>THR.p95),y=a.find(p=>p.err>THR.err);
+  if(x)finds.push(`${r.test}: p95 melewati ${THR.p95} ms pada sekitar ${x.vus} VUs.`);if(y)finds.push(`${r.test}: error rate melewati ${THR.err}% pada sekitar ${y.vus} VUs.`)});
+ if(!finds.length)finds.push('Semua tes yang dijalankan lulus threshold.');
+ log('Selesai (data demo).','o');end()}
+reset();init();
+</script>
+</body>
+</html>
